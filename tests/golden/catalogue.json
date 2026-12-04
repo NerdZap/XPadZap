@@ -1,0 +1,172 @@
+{
+  "g": "pc_ga",
+  "v": "1.0.0.23",
+  "p": "https://xbaccessories-bhf7bsbfgxdpbrg4.b02.azurefd.net/accessories/FW/",
+  "d": [
+    {
+      "__n": "merl",
+      "id": "045E_0B12",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "MERL_045E_0B12_v_5_23_6_0_h_jC-y7nRWRtQCHQCyi2rv6xtQpgikM6JG0r6lYE3A5pM=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "5.9.2709.0"
+        }
+      ]
+    },
+		{
+      "__n": "scufmerl",
+      "id": "2E95_0504",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "MERL_045E_0B12_v_5_13_3146_0_h_z1QZXheDmsxIIL4hbB2gd_X1H0lN-pbESC4FEGvv0gg=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "5.9.2709.0"
+        }
+      ]
+    },
+    {
+      "__n": "cret",
+      "id": "045E_02EA",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "CRET_045E_02EA_v_5_23_6_0_h_AZDo_HtQUW8EyQpUwUP66UomNyKFDktVpGrJvaXjcR0=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "3.1.1221.0"
+        }
+      ]
+    },
+    {
+      "__n": "delp",
+      "id": "045E_0B00",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "DELP_045E_0B00_v_5_23_6_0_h_JxWi1z5Qk2QjWtZUAC3puP7TebjR789X3GyCFqNKjtg=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "5.21.3242.0"
+        }
+      ]
+    },  
+    {
+      "__n": "zeph",
+      "id": "045E_0B0A",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "ZEPH_045E_0B0A_v_5_23_6_0_h_ZnK0Nu-AtZj861ppDU3Y-PQliz8HAAyzx9hGlTiiiP4=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "5.21.3242.0"
+        }
+      ]
+    },
+		{
+      "__n": "dura",
+      "id": "045E_0B1A",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "DURA_045E_0B1A_v_1_0_9_0_h_-WrxffWNEM1M91OqZLtj9f-SuKvkoSkBMVI9ZNq9gVU=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "1.0.9.0"
+        }
+      ]
+    },
+		{
+      "__n": "dura",
+      "id": "045E_0B1C",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "DURA_045E_0B1A_v_1_0_9_0_h_-WrxffWNEM1M91OqZLtj9f-SuKvkoSkBMVI9ZNq9gVU=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "1.0.9.0"
+        }
+      ]
+    },
+		{
+      "__n": "norl",
+      "id": "045E_0B17-cc-72",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "NORL_045E_0B17_v_0_0_9_50_h_TfycoK7kFToKc5uM16wCl3yu2Ly56SVlh-16ryua_zU=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "0.0.9.22"
+        }
+      ]
+    },
+		{
+      "__n": "orre",
+      "id": "045E_0B17-cc-OE",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "ORRE_045E_0B17-cc-OE_v_0_0_9_50_h_1WicIjFNw_Pt8YpD-nMHFaWSsUWNwfmxZlY-BKieKJQ=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "0.0.9.50"
+        }
+      ]
+    },
+		{
+      "__n": "park",
+      "id": "045E_0B32",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "PARK_045E_0B32_v_1_0_4_0_h_TwwsmIs5PGtQN0ggndK8-nLPbNZyJA5soYZjA6CMnyk=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "1.0.2.12"
+        }
+      ]
+    },
+		{
+      "__n": "nico",
+      "id": "045E_0B32-cc-BBM",
+      "f": [
+        {
+          "__t": "beta",
+          "p": "NICO_045E_0B32-cc-BBM_v_1_0_3_2_h_IWtsncbZrIM2551rWM-Uhadi6TFbspUpCklcuX-Jq-0=.bin"
+        }
+      ],
+      "req": [
+        {
+          "v": "1.0.3.2"
+        }
+      ]
+    }
+  ]
+}

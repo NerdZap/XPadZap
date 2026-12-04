@@ -1,0 +1,83 @@
+# Structural golden data: first 4 KB message of a flash block (dev 115, stage 2, pcap 172846).
+# Only packet headers are recorded (no firmware bytes). Format: C <len> <first 6 bytes hex>  = host chunk;  A <13 bytes hex> = device ACK.
+C 64 0cf0f13a8820
+A 0120f109000c203a0000000002
+C 64 0ca0f1ba003a
+C 64 0ca0f1ba0074
+C 64 0ca0f13aae01
+C 64 0ca0f13ae801
+C 64 0ca0f13aa202
+C 64 0ca0f13adc02
+C 64 0ca0f13a9603
+C 64 0ca0f13ad003
+C 54 0cb0f1308a04
+A 0120f109000c203a0200000002
+C 64 0ca0f13aba04
+C 64 0ca0f13af404
+C 64 0ca0f13aae05
+C 64 0ca0f13ae805
+C 64 0ca0f13aa206
+C 64 0ca0f13adc06
+C 64 0ca0f13a9607
+C 64 0ca0f13ad007
+C 54 0cb0f1308a08
+A 0120f109000c203a0400000002
+C 64 0ca0f13aba08
+C 64 0ca0f13af408
+C 64 0ca0f13aae09
+C 64 0ca0f13ae809
+C 64 0ca0f13aa20a
+C 64 0ca0f13adc0a
+C 64 0ca0f13a960b
+C 64 0ca0f13ad00b
+C 54 0cb0f1308a0c
+A 0120f109000c203a0600000002
+C 64 0ca0f13aba0c
+C 64 0ca0f13af40c
+C 64 0ca0f13aae0d
+C 64 0ca0f13ae80d
+C 64 0ca0f13aa20e
+C 64 0ca0f13adc0e
+C 64 0ca0f13a960f
+C 64 0ca0f13ad00f
+C 54 0cb0f1308a10
+A 0120f109000c203a0800000002
+C 64 0ca0f13aba10
+C 64 0ca0f13af410
+C 64 0ca0f13aae11
+C 64 0ca0f13ae811
+C 64 0ca0f13aa212
+C 64 0ca0f13adc12
+C 64 0ca0f13a9613
+C 64 0ca0f13ad013
+C 54 0cb0f1308a14
+A 0120f109000c203a0a00000002
+C 64 0ca0f13aba14
+C 64 0ca0f13af414
+C 64 0ca0f13aae15
+C 64 0ca0f13ae815
+C 64 0ca0f13aa216
+C 64 0ca0f13adc16
+C 64 0ca0f13a9617
+C 64 0ca0f13ad017
+C 54 0cb0f1308a18
+A 0120f109000c203a0c00000002
+C 64 0ca0f13aba18
+C 64 0ca0f13af418
+C 64 0ca0f13aae19
+C 64 0ca0f13ae819
+C 64 0ca0f13aa21a
+C 64 0ca0f13adc1a
+C 64 0ca0f13a961b
+C 64 0ca0f13ad01b
+C 54 0cb0f1308a1c
+A 0120f109000c203a0e0000ce01
+C 64 0ca0f13aba1c
+C 64 0ca0f13af41c
+C 64 0ca0f13aae1d
+C 64 0ca0f13ae81d
+C 64 0ca0f13aa21e
+C 64 0ca0f13adc1e
+C 64 0ca0f13a961f
+C 62 0cb0f138d01f
+A 0120f109000c20081000000000

@@ -1,0 +1,33 @@
+XPadZap 0.1.0
+Copyright (C) 2026 Ash Lockett, NerdZap (https://nerdzap.com)
+
+XPadZap is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation. The full text is in the file LICENSE.
+
+XPadZap is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. Updating controller firmware can leave a controller
+unusable. See README.md, TESTED.md and RECOVERY.md before you use it.
+
+This is the complete source for the XPadZap 0.1.0 Linux download. Build it with
+build-linux-static.sh (the Rust core, built with FEATURES=flash) and build-gui.sh
+(the PyQt6 window, packed into one file with PyInstaller). DEVELOPING.md has the
+details.
+
+Parts of XPadZap, and the licences they come under:
+- XPadZap's own code (src/, app/main.py, scripts, tests): GPL v3, above.
+- PyQt6: GPL v3 or commercial (Riverbank Computing). This is why XPadZap as a
+  whole is released under the GPL v3.
+- Qt: LGPL v3 or GPL (The Qt Company). Bundled in the one-file app.
+- PyInstaller: GPL 2.0 with an exception for the programs it builds.
+- Python: PSF licence. Bundled in the one-file app.
+- libusb: LGPL 2.1 or later. Built into the core through the rusb crate (MIT).
+- Rust crates (sha1, sha2, serde, serde_json, ureq, evdev, libc, rusb): MIT or
+  Apache 2.0, as listed in Cargo.lock.
+- packaging/vendor/: libxkbcommon and libxcb-cursor (MIT), with their copyright
+  notices next to them.
+
+Xbox is a trademark of Microsoft. XPadZap is independent and is not made,
+approved or supported by Microsoft. The firmware files are Microsoft's and are
+downloaded from Microsoft's own servers, never included.

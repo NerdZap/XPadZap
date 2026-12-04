@@ -1,0 +1,25 @@
+[package]
+name = "xpadzap"
+version = "0.1.0"
+edition = "2021"
+description = "XPadZap: Xbox controller firmware tool by NerdZap (Linux first, macOS later). Alpha. Writing firmware is compiled in only with --features flash."
+license = "GPL-3.0-only"
+
+[dependencies]
+rusb = { version = "0.9", features = ["vendored"] }   # libusb built in: no system package needed on SteamOS/macOS
+sha2 = "0.10"
+sha1 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["proxy-from-env"] }
+evdev = "0.12"
+libc = "0.2.191"
+
+[features]
+# Writing firmware is compiled in ONLY for the explicit test build: cargo build --features flash
+flash = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

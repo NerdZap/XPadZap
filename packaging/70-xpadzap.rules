@@ -1,0 +1,5 @@
+# XPadZap: let the logged-in user talk to the Xbox controllers it knows over raw USB (and only those: keyboards, mice and
+# other Microsoft devices are not touched).
+# "uaccess" gives the active desktop user access on systemd and elogind systems (including SteamOS and Bazzite).
+# Product ids: 02ea One S, 0b12 Series X|S, 0b00 Elite Series 2, 0b0a Adaptive Controller, 0b17 / 0b1a / 0b32 other accessories.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="02ea|0b00|0b0a|0b12|0b17|0b1a|0b32", TAG+="uaccess", MODE="0660"
