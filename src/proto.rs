@@ -224,6 +224,11 @@ impl Fault {
     }
 }
 static FAULT: std::sync::Mutex<Option<Fault>> = std::sync::Mutex::new(None);
+/// Stages that answered "in use" (status 4) in this update and still have to be written.
+static SKIPPED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+/// Stages seen matching the image in this update; they are not looked at (or written) again.
+static DONE: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
 pub fn clear_fault() { *FAULT.lock().unwrap_or_else(|e| e.into_inner()) = None; }
 /// The fault behind the last error returned by an update (None when it ended without one).
 pub fn last_fault() -> Option<Fault> { FAULT.lock().unwrap_or_else(|e| e.into_inner()).clone() }
@@ -614,51 +619,70 @@ fn session_body<L: Link>(s: &mut Session<L>, stages: &[PlanStage], first: bool, 
             return s.fail(code, format!("{e} (reply {})", image::hex(&r)), None);
         }
     }
-    let mut mismatch = None;
-    if first {
-        for (i, st) in stages.iter().enumerate() {
-            let v = query_checked(s, st.stage)?;
-            if mismatch.is_none() && v != st.ver { mismatch = Some(i); }
-        }
-        if let Some(m) = mismatch { query_checked(s, stages[m].stage)?; }
-    } else {
-        for i in resume..stages.len() {
-            if query_checked(s, stages[i].stage)? != stages[i].ver { mismatch = Some(i); break; }
+    // Which stages to look at in this session: the stage that was just written (`resume`, to verify it) and the stages after
+    // it that were not written yet, as before; plus any stage the controller skipped earlier as "in use", so it gets another
+    // try once the controller has restarted on the other, freshly written stages. A stage that was written or seen matching
+    // the image is never looked at again in this update: stages 4 and 3 share a flash address, so an earlier one may read
+    // differently after a later one was written.
+    let skipped: Vec<u32> = SKIPPED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut mismatches = Vec::new();
+    for (i, st) in stages.iter().enumerate() {
+        let n = flashed.get(i).copied().unwrap_or(0);
+        let confirmed = DONE.lock().unwrap_or_else(|e| e.into_inner()).contains(&st.stage);
+        let look = !confirmed && (skipped.contains(&st.stage) || (i >= resume && (n == 0 || i == resume)));
+        if look {
+            if query_checked(s, st.stage)? != st.ver { mismatches.push(i); }
+            else { DONE.lock().unwrap_or_else(|e| e.into_inner()).push(st.stage); }
         }
     }
-    let m = match mismatch {
-        None => { s.reset_and_linger()?; return Ok(End::Done); }
-        Some(m) => m,
-    };
-    let st = &stages[m];
-    s.cur_stage = Some(st.stage);
-    if flashed.get(m).copied().unwrap_or(0) > 0 {
-        return s.fail("not-kept", format!("stage {} still differs after it was written, so the controller did not keep it. Stopping here without writing it again", st.stage), None);
+    if mismatches.is_empty() { s.reset_and_linger()?; return Ok(End::Done); }
+    // a stage that was written but still differs means the controller did not keep it: stop before writing anything else
+    if let Some(&m) = mismatches.iter().find(|&&m| flashed.get(m).copied().unwrap_or(0) > 0) {
+        s.cur_stage = Some(stages[m].stage);
+        return s.fail("not-kept", format!("stage {} still differs after it was written, so the controller did not keep it. Stopping here without writing it again", stages[m].stage), None);
     }
-    if stop_requested() { return s.fail("stopped", "stopped before the next step, as requested. The controller was left at rest between steps.".into(), None); }
-    on(Event::Info(format!("stage {} -> {}.{}.{}", st.stage, st.ver.0, st.ver.1, st.ver.2)));
-    // What the controller answers decides what happens next, as in Windows' own update code:
-    // 0 = go on, 3 = it wants a restart first, 4 = the part is in use (Windows skips it; XPadZap stops, because a skipped part
-    // would leave the update unfinished), 9 on any later step = no update is running, so restart and begin again. Anything else stops.
-    match s.begin(st)? {
-        0x00 => {
-            s.begun = true;
-            let total = st.data.len() / 0x1000;
-            for i in 0..total {
-                match s.block(st, i)? {
-                    Block::NotInProgress => { trace_note("the controller says no update is running: restarting it and beginning again"); s.reset_and_linger()?; return Ok(End::Reboot { stage_index: m, flashed: false }); }
-                    Block::Skipped | Block::Written => {}
+    let mut in_use = Vec::new();
+    for &m in &mismatches {
+        let st = &stages[m];
+        query_checked(s, st.stage)?; // the app queries a stage right before it begins it
+        if stop_requested() { return s.fail("stopped", "stopped before the next step, as requested. The controller was left at rest between steps.".into(), None); }
+        on(Event::Info(format!("stage {} -> {}.{}.{}", st.stage, st.ver.0, st.ver.1, st.ver.2)));
+        // What the controller answers decides what happens next, as in Windows' own update code:
+        // 0 = go on, 3 = it wants a restart first, 4 = the part is in use: skip it for now, like Windows does, and try the next
+        // differing stage (if every differing stage is in use, stop), 9 on any later step = no update is running, so restart
+        // and begin again. Anything else stops.
+        let status = s.begin(st)?;
+        if status == 0x04 {
+            trace_note(&format!("stage {} is in use (status 4): skipping it for now and trying the next part", st.stage));
+            on(Event::Info(format!("stage {} is in use, skipping it for now", st.stage)));
+            in_use.push(st.stage);
+            let mut g = SKIPPED.lock().unwrap_or_else(|e| e.into_inner());
+            if !g.contains(&st.stage) { g.push(st.stage); }
+            continue;
+        }
+        return match status {
+            0x00 => {
+                s.begun = true;
+                let total = st.data.len() / 0x1000;
+                for i in 0..total {
+                    match s.block(st, i)? {
+                        Block::NotInProgress => { trace_note("the controller says no update is running: restarting it and beginning again"); s.reset_and_linger()?; return Ok(End::Reboot { stage_index: m, flashed: false }); }
+                        Block::Skipped | Block::Written => {}
+                    }
+                    on(Event::Block { stage: st.stage, done: i as u32 + 1, total: total as u32 });
                 }
-                on(Event::Block { stage: st.stage, done: i as u32 + 1, total: total as u32 });
+                if !s.commit()? { trace_note("the controller says no update is running: restarting it and beginning again"); s.reset_and_linger()?; return Ok(End::Reboot { stage_index: m, flashed: false }); }
+                SKIPPED.lock().unwrap_or_else(|e| e.into_inner()).retain(|&x| x != st.stage);
+                s.reset_and_linger()?;
+                Ok(End::Reboot { stage_index: m, flashed: true })
             }
-            if !s.commit()? { trace_note("the controller says no update is running: restarting it and beginning again"); s.reset_and_linger()?; return Ok(End::Reboot { stage_index: m, flashed: false }); }
-            s.reset_and_linger()?;
-            Ok(End::Reboot { stage_index: m, flashed: true })
-        }
-        0x03 => { s.reset_and_linger()?; Ok(End::Reboot { stage_index: m, flashed: false }) }
-        0x04 => s.fail("component-in-use", format!("the controller says stage {} is in use right now (status 4)", st.stage), Some(4)),
-        other => s.fail("begin-refused", format!("the controller refused to start stage {} (status {other})", st.stage), Some(other)),
+            0x03 => { s.reset_and_linger()?; Ok(End::Reboot { stage_index: m, flashed: false }) }
+            other => s.fail("begin-refused", format!("the controller refused to start stage {} (status {other})", st.stage), Some(other)),
+        };
     }
+    // every stage that still differs answered "in use": nothing else is left to write, so stop
+    s.cur_stage = Some(in_use[0]);
+    s.fail("component-in-use", format!("the controller says stage(s) {:?} are in use right now (status 4) and nothing else is left to write", in_use), Some(4))
 }
 
 /// A version answer that also has to be well formed; anything else is recorded as a bad reply.
@@ -680,6 +704,8 @@ pub fn run_update<L: Link>(mut open: impl FnMut(usize) -> Result<L, String>, sta
     let mut rejects = 0u32;
     trace_reset();
     clear_fault();
+    SKIPPED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    DONE.lock().unwrap_or_else(|e| e.into_inner()).clear();
     // Windows gives up after 10 rounds; one round per part plus its check, plus a few restarts the controller asks for
     let max_sessions = stages.len() * 2 + 4;
     let state = |flashes: &[u32]| if flashes.iter().any(|&n| n > 0) { State::EarlierStagesDone } else { State::Untouched };
@@ -1027,8 +1053,10 @@ mod tests {
         die_after_blocks: Option<u32>, // stops answering after this many written blocks
         unknown_begin_once: bool, // answers the first begin with status 3 (restart first)
         not_in_progress_at_block: Option<u32>, // status 9 on the n-th block write, once
+        stage2_busy_until_others: bool, // stage 2 answers begin with 4 (in use) while any other stage is still old
+        stage3_clobbers_4: bool, // committing stage 3 changes what stage 4 reports (they share a flash address)
     }
-    impl Knobs { fn ok() -> Knobs { Knobs { begin: 0, hash: None, data: 0, commit: [0x05, 0x03], keeps: true, stray: false, die_after_blocks: None, unknown_begin_once: false, not_in_progress_at_block: None } } }
+    impl Knobs { fn ok() -> Knobs { Knobs { begin: 0, hash: None, data: 0, commit: [0x05, 0x03], keeps: true, stray: false, die_after_blocks: None, unknown_begin_once: false, not_in_progress_at_block: None, stage2_busy_until_others: false, stage3_clobbers_4: false } } }
 
     struct Dev { ver: std::collections::HashMap<u32, (u16, u16, u32)>, done: std::collections::HashSet<u32>, pending: Option<(u32, (u16, u16, u32))>, written: u32, begins: u32, k: Knobs,
                  new_blocks: std::collections::HashMap<u32, Vec<u8>>, resets: u32 }
@@ -1087,7 +1115,8 @@ mod tests {
                             let stage = u32::from_le_bytes(pl[1..5].try_into().unwrap());
                             let ver = (u16::from_le_bytes([pl[13], pl[14]]), u16::from_le_bytes([pl[15], pl[16]]), u32::from_le_bytes([pl[17], pl[18], pl[19], pl[20]]));
                             let st = { let mut d = self.dev.borrow_mut(); d.begins += 1;
-                                if d.k.unknown_begin_once && d.begins == 1 { 3 } else { if d.k.begin == 0 { d.pending = Some((stage, ver)); } d.k.begin } };
+                                let busy = d.k.stage2_busy_until_others && stage == 2 && d.ver.iter().any(|(s, v)| *s != 2 && (*v == (5, 0, 0) || *v == (0, 0, 0)));
+                                if busy { 4 } else if d.k.unknown_begin_once && d.begins == 1 { 3 } else { if d.k.begin == 0 { d.pending = Some((stage, ver)); } d.k.begin } };
                             self.reply(&[0x02, st])
                         }
                         0x03 => {
@@ -1102,7 +1131,7 @@ mod tests {
                         }
                         0x05 => {
                             let (reply, apply) = { let d = self.dev.borrow(); (d.k.commit, d.k.keeps && d.k.commit == [0x05, 0x03]) };
-                            if apply { let mut d = self.dev.borrow_mut(); if let Some((st, v)) = d.pending.take() { d.ver.insert(st, v); } }
+                            if apply { let mut d = self.dev.borrow_mut(); if let Some((st, v)) = d.pending.take() { d.ver.insert(st, v); if st == 3 && d.k.stage3_clobbers_4 { d.ver.insert(4, (9, 9, 9)); } } }
                             self.reply(&reply)
                         }
                         x => panic!("host sent unknown firmware op {x:02x}"),
@@ -1172,7 +1201,7 @@ mod tests {
     }
 
     #[test]
-    fn begin_status_4_stops_cleanly_before_anything_is_written() {
+    fn begin_status_4_on_every_stage_stops_cleanly_before_anything_is_written() {
         let _g = guard();
         let (r, dev) = run(Knobs { begin: 4, ..Knobs::ok() });
         assert!(r.is_err());
@@ -1180,6 +1209,60 @@ mod tests {
         assert_eq!((f.code, f.state, f.status, f.stage), ("component-in-use", State::Untouched, Some(4), Some(2)));
         assert_eq!(dev.borrow().written, 0);
         assert!(f.advice().contains("safe to unplug"));
+    }
+
+    #[test]
+    fn begin_status_4_skips_the_stage_and_writes_it_after_the_others() {
+        let _g = guard();
+        let (r, dev) = run(Knobs { stage2_busy_until_others: true, ..Knobs::ok() });
+        assert!(r.is_ok(), "{r:?}");
+        assert!(last_fault().is_none());
+        assert!(dev.borrow().ver.values().all(|v| *v == (5, 23, 6)), "all stages updated");
+        assert_eq!(dev.borrow().written, 4, "each stage written exactly once");
+        assert!(trace_text().contains("is in use (status 4): skipping"));
+    }
+
+    #[test]
+    fn in_use_stage_2_is_written_last_in_the_real_2_4_3_order_with_a_shared_address() {
+        let _g = guard();
+        let a: Vec<u8> = (0..0x2000u32).map(|i| (i % 251) as u8).collect();
+        let b: Vec<u8> = (0..0x2000u32).map(|i| (i % 241) as u8).collect();
+        let c: Vec<u8> = (0..0x2000u32).map(|i| (i % 239) as u8).collect();
+        let stages = vec![
+            PlanStage { stage: 2, addr: 0x1000_5000, len: 0x2000, ver: (5, 23, 6), data: &a },
+            PlanStage { stage: 4, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 330), data: &b },
+            PlanStage { stage: 3, addr: 0x1004_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
+        ];
+        let dev = fake_dev(&stages, (5, 0, 0), Knobs { stage2_busy_until_others: true, stage3_clobbers_4: true, ..Knobs::ok() });
+        let d2 = dev.clone();
+        let r = run_update(|_| Ok(Fake::open(&d2)), &stages, Some((0x045e, 0x0b12)), &mut |_| {});
+        assert!(r.is_ok(), "{r:?} / {:?}", last_fault().map(|f| f.code));
+        let d = dev.borrow();
+        assert_eq!(d.ver[&2], (5, 23, 6));
+        assert_eq!(d.ver[&3], (5, 23, 6));
+        assert_eq!(d.written, 6, "each of the three stages written exactly once");
+    }
+
+    #[test]
+    fn resuming_after_an_interrupted_stage_3_does_not_rewrite_stage_4() {
+        let _g = guard();
+        let a: Vec<u8> = (0..0x2000u32).map(|i| (i % 251) as u8).collect();
+        let b: Vec<u8> = (0..0x2000u32).map(|i| (i % 241) as u8).collect();
+        let c: Vec<u8> = (0..0x2000u32).map(|i| (i % 239) as u8).collect();
+        let stages = vec![
+            PlanStage { stage: 2, addr: 0x1000_5000, len: 0x2000, ver: (5, 23, 6), data: &a },
+            PlanStage { stage: 4, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 330), data: &b },
+            PlanStage { stage: 3, addr: 0x1004_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
+        ];
+        let dev = fake_dev(&stages, (5, 0, 0), Knobs { stage2_busy_until_others: true, stage3_clobbers_4: true, ..Knobs::ok() });
+        { let mut d = dev.borrow_mut(); d.ver.insert(4, (5, 23, 330)); d.ver.insert(3, (0, 0, 0)); }
+        let d2 = dev.clone();
+        let r = run_update(|_| Ok(Fake::open(&d2)), &stages, Some((0x045e, 0x0b12)), &mut |_| {});
+        assert!(r.is_ok(), "{r:?} / {:?}", last_fault().map(|f| f.code));
+        let d = dev.borrow();
+        assert_eq!(d.ver[&2], (5, 23, 6));
+        assert_eq!(d.ver[&3], (5, 23, 6));
+        assert_eq!(d.written, 4, "only stages 3 and 2 written (two blocks each); stage 4 left alone");
     }
 
     #[test]
