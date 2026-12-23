@@ -69,6 +69,10 @@ XPadZap stands on a lot of open source work: [libusb](https://libusb.info) (LGPL
 
 Xbox controllers, their firmware and the Xbox Accessories app are made and owned by Microsoft. XPadZap downloads the firmware from Microsoft and does **not** include or redistribute it.
 
+## 🤝 Contributors and testers
+
+Thank you to [@voslartomas](https://github.com/voslartomas) for the fix that lets Series X|S controllers on 5.9 firmware update (0.1.1), and to [@coenraadhuman](https://github.com/coenraadhuman), [@iamimmanuelraj](https://github.com/iamimmanuelraj) and [@Loxbie](https://github.com/Loxbie) for reporting and testing it.
+
 ## ⚖️ Disclaimer
 
 Provided as is, with no warranty. Use it at your own risk. NerdZap is not responsible for data loss or damage to a device, including a controller whose firmware update goes wrong. XPadZap is not affiliated with or endorsed by Microsoft.

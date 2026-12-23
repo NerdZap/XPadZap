@@ -11,7 +11,7 @@ mod usb;
 
 use std::io::Read;
 
-const HELP: &str = "xpadzap 0.1.0 (Alpha) - Xbox accessory firmware tool
+const HELP: &str = "xpadzap 0.1.1 (Alpha) - Xbox accessory firmware tool
   Normal builds are read-only. Writing firmware exists only in the separate test build.
 
 USAGE

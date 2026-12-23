@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QLabel, QVBoxLayout, QWi
 from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QObject, QUrl, pyqtSlot, QProcess, QSize, QByteArray, QRectF, QPointF, QProcessEnvironment
 from PyQt6.QtGui import QIcon, QPixmap, QPainter, QDesktopServices, QColor, QPen, QBrush, QPolygonF
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 APP_STAGE = "Alpha"   # Alpha or Beta; shown in the window title and in About, next to the version
 APP_TITLE = f"NerdZap - XPadZap v{APP_VERSION} ({APP_STAGE})"
 RECOVERY_URL = "https://nerdzap.com/tools/xpadzap-info/#recovery"
@@ -833,11 +833,14 @@ class XPadZapApp(QMainWindow):
 
     def render_stages(self):
         rows = []
+        finished = self.stage_cur > self.stage_n
         for i in range(1, self.stage_n + 1):
-            if i < self.stage_cur or self.stage_cur > self.stage_n:
+            if finished or i in self.stage_done:
                 rows.append(f"<span style='color:#3ecf8e;'>✓ Part {i} of {self.stage_n} done</span>")
             elif i == self.stage_cur and getattr(self, "stage_failed", False):
                 rows.append(f"<b style='color:#FF4444;'>✗ Part {i} of {self.stage_n}: stopped at {self.stage_pct}%</b>")
+            elif i in self.stage_later:
+                rows.append(f"<span style='color:#f0b429;'>○ Part {i} of {self.stage_n}: in use, will be written later</span>")
             elif i == self.stage_cur:
                 rows.append(f"<b style='color:#e67e22;'>▶ Part {i} of {self.stage_n}: {self.stage_pct}%</b>")
             else:
@@ -1497,6 +1500,7 @@ class XPadZapApp(QMainWindow):
         self.dash_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #e67e22;")
         self.stage_n = self.stage_cur = self.stage_pct = 0
         self.stage_failed = False
+        self.stage_done, self.stage_later = set(), set()
         self.upd_t0 = time.time()
         self.upd_dev = dev_name
         self.dev_lbl.setText(f"{dev_name}<br><span style='color:#8b949e;'>Firmware {self.upd_from} &rarr; {self.upd_to}</span>")
@@ -1570,8 +1574,17 @@ class XPadZapApp(QMainWindow):
                 self.log("Waiting for the controller to restart")
             elif ev == "info":
                 self.log(j["text"])
+            elif ev == "skipped":
+                self.stage_later.add(int(j["stage_no"]))
+                self.render_stages()
+            elif ev == "matched":
+                self.stage_done.add(int(j["stage_no"]))
+                self.stage_later.discard(int(j["stage_no"]))
+                self.render_stages()
             elif ev == "block":
-                frac = ((j["stage_no"] - 1) + j["done"] / max(1, j["total"])) / max(1, j["stage_count"])
+                no = int(j["stage_no"])
+                self.stage_later.discard(no)
+                frac = (len(self.stage_done - {no}) + j["done"] / max(1, j["total"])) / max(1, j["stage_count"])
                 self.pbar.setValue(int(frac * 100))
                 self.status_lbl.setText(f"Updating part {j['stage_no']} of {j['stage_count']}. Don't unplug the controller.")
                 pct = int(100 * j["done"] / max(1, j["total"]))
@@ -1767,6 +1780,8 @@ class XPadZapApp(QMainWindow):
             f"<span style='font-size: 14px; color: #e67e22;'><b>XPadZap v{APP_VERSION} ({APP_STAGE})</b></span><br>"
             "Developed by <a href='https://nerdzap.com' style='color: #c9d1d9; text-decoration: none;'>NerdZap.com</a><br><br>"
             "XPadZap checks and updates Xbox controller firmware on Linux and Steam Deck, without needing a Windows PC.<br><br>"
+            "Free software under the GNU General Public License v3, with no warranty. "
+            f"<a href='https://github.com/NerdZap/XPadZap' {link}>Source and licence</a><br><br>"
             "<b>Help and guides:</b><br>"
             f"<a href='{TOOL_URL}' {link}>XPadZap page</a> | "
             f"<a href='https://nerdzap.com/tools/xpadzap-info/' {link}>Documentation</a> | "

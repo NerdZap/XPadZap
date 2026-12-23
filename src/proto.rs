@@ -240,7 +240,14 @@ fn classify(e: &str) -> &'static str {
     if e.contains("did not answer") { "no-answer" } else if e.contains("stopped acknowledging") { "data-stalled" } else { "link-error" }
 }
 
-pub enum Event { Info(String), Block { stage: u32, done: u32, total: u32 } }
+pub enum Event {
+    Info(String),
+    Block { stage: u32, done: u32, total: u32 },
+    /// the controller said this part is in use: it is written later
+    Skipped { stage: u32 },
+    /// the controller reports the image's version for this part (already up to date, or verified after writing)
+    Matched { stage: u32 },
+}
 
 enum Incoming { Fw(Vec<u8>), Ack(gip::Ack), Announce, Other }
 
@@ -632,7 +639,7 @@ fn session_body<L: Link>(s: &mut Session<L>, stages: &[PlanStage], first: bool, 
         let look = !confirmed && (skipped.contains(&st.stage) || (i >= resume && (n == 0 || i == resume)));
         if look {
             if query_checked(s, st.stage)? != st.ver { mismatches.push(i); }
-            else { DONE.lock().unwrap_or_else(|e| e.into_inner()).push(st.stage); }
+            else { DONE.lock().unwrap_or_else(|e| e.into_inner()).push(st.stage); on(Event::Matched { stage: st.stage }); }
         }
     }
     if mismatches.is_empty() { s.reset_and_linger()?; return Ok(End::Done); }
@@ -655,6 +662,7 @@ fn session_body<L: Link>(s: &mut Session<L>, stages: &[PlanStage], first: bool, 
         if status == 0x04 {
             trace_note(&format!("stage {} is in use (status 4): skipping it for now and trying the next part", st.stage));
             on(Event::Info(format!("stage {} is in use, skipping it for now", st.stage)));
+            on(Event::Skipped { stage: st.stage });
             in_use.push(st.stage);
             let mut g = SKIPPED.lock().unwrap_or_else(|e| e.into_inner());
             if !g.contains(&st.stage) { g.push(st.stage); }
@@ -1055,8 +1063,9 @@ mod tests {
         not_in_progress_at_block: Option<u32>, // status 9 on the n-th block write, once
         stage2_busy_until_others: bool, // stage 2 answers begin with 4 (in use) while any other stage is still old
         stage3_clobbers_4: bool, // committing stage 3 changes what stage 4 reports (they share a flash address)
+        stage2_always_busy: bool, // stage 2 never accepts a begin
     }
-    impl Knobs { fn ok() -> Knobs { Knobs { begin: 0, hash: None, data: 0, commit: [0x05, 0x03], keeps: true, stray: false, die_after_blocks: None, unknown_begin_once: false, not_in_progress_at_block: None, stage2_busy_until_others: false, stage3_clobbers_4: false } } }
+    impl Knobs { fn ok() -> Knobs { Knobs { begin: 0, hash: None, data: 0, commit: [0x05, 0x03], keeps: true, stray: false, die_after_blocks: None, unknown_begin_once: false, not_in_progress_at_block: None, stage2_busy_until_others: false, stage3_clobbers_4: false, stage2_always_busy: false } } }
 
     struct Dev { ver: std::collections::HashMap<u32, (u16, u16, u32)>, done: std::collections::HashSet<u32>, pending: Option<(u32, (u16, u16, u32))>, written: u32, begins: u32, k: Knobs,
                  new_blocks: std::collections::HashMap<u32, Vec<u8>>, resets: u32 }
@@ -1115,7 +1124,7 @@ mod tests {
                             let stage = u32::from_le_bytes(pl[1..5].try_into().unwrap());
                             let ver = (u16::from_le_bytes([pl[13], pl[14]]), u16::from_le_bytes([pl[15], pl[16]]), u32::from_le_bytes([pl[17], pl[18], pl[19], pl[20]]));
                             let st = { let mut d = self.dev.borrow_mut(); d.begins += 1;
-                                let busy = d.k.stage2_busy_until_others && stage == 2 && d.ver.iter().any(|(s, v)| *s != 2 && (*v == (5, 0, 0) || *v == (0, 0, 0)));
+                                let busy = stage == 2 && (d.k.stage2_always_busy || (d.k.stage2_busy_until_others && d.ver.iter().any(|(s, v)| *s != 2 && (*v == (5, 0, 0) || *v == (0, 0, 0)))));
                                 if busy { 4 } else if d.k.unknown_begin_once && d.begins == 1 { 3 } else { if d.k.begin == 0 { d.pending = Some((stage, ver)); } d.k.begin } };
                             self.reply(&[0x02, st])
                         }
@@ -1263,6 +1272,19 @@ mod tests {
         assert_eq!(d.ver[&2], (5, 23, 6));
         assert_eq!(d.ver[&3], (5, 23, 6));
         assert_eq!(d.written, 4, "only stages 3 and 2 written (two blocks each); stage 4 left alone");
+    }
+
+    #[test]
+    fn a_stage_that_never_frees_up_stops_after_the_others_and_says_so() {
+        let _g = guard();
+        let (r, dev) = run(Knobs { stage2_always_busy: true, ..Knobs::ok() });
+        assert!(r.is_err());
+        let f = last_fault().unwrap();
+        assert_eq!(f.code, "component-in-use");
+        assert_eq!(f.state, State::EarlierStagesDone, "the advice must not say nothing was written");
+        let d = dev.borrow();
+        assert_ne!(d.ver[&2], (5, 23, 6));
+        assert!(d.ver.iter().filter(|(s, _)| **s != 2).all(|(_, v)| *v == (5, 23, 6)));
     }
 
     #[test]

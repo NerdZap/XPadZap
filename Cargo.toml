@@ -1,6 +1,6 @@
 [package]
 name = "xpadzap"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "XPadZap: Xbox controller firmware tool by NerdZap (Linux first, macOS later). Alpha. Writing firmware is compiled in only with --features flash."
 license = "GPL-3.0-only"

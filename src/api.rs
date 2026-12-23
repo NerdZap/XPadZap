@@ -369,10 +369,13 @@ pub fn flash(path: &str, expect: Option<&str>, allow_unverified: bool, allow_dow
         Ok(l)
     };
     let order: Vec<u32> = stages.iter().map(|s| s.stage).collect();
+    let stage_no = |stage: u32| order.iter().position(|s| *s == stage).map(|i| i + 1).unwrap_or(1);
     let mut on = |e: proto::Event| match e {
+        proto::Event::Skipped { stage } => line(json!({"event":"skipped","stage":stage,"stage_no":stage_no(stage)})),
+        proto::Event::Matched { stage } => line(json!({"event":"matched","stage":stage,"stage_no":stage_no(stage)})),
         proto::Event::Info(t) => line(json!({"event":"info","text":t})),
         proto::Event::Block { stage, done, total } => {
-            let no = order.iter().position(|s| *s == stage).map(|i| i + 1).unwrap_or(1);
+            let no = stage_no(stage);
             line(json!({"event":"block","stage":stage,"stage_no":no,"stage_count":count,"done":done,"total":total}));
         }
     };
