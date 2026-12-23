@@ -1,6 +1,11 @@
 # What has been tested (and what hasn't)
 
-Last updated 2026-12-04, XPadZap TEST-26. Everything below was done by the author on his own controllers, on a Steam Deck (SteamOS, desktop mode), with the Xbox Accessories app on Windows used as the reference and the recovery tool.
+Last updated 2026-12-23, XPadZap 0.1.1. Everything below was done by the author on his own controllers, on a Steam Deck (SteamOS, desktop mode), with the Xbox Accessories app on Windows used as the reference and the recovery tool.
+
+## 0.1.1 on the author's Steam Deck (23 December 2026)
+- Xbox One S (1708): downgrade 5.23.6 to 3.1.1221 and upgrade back, both completed and checked (about 3 minutes each).
+- Xbox Series X|S (1914): exact version read, and a same-version reinstall completed (nothing needed writing).
+- Neither controller reported a part as in use, so the skip itself has only been run on hardware by the community testers below.
 
 ## Xbox One S controller, model 1708 (USB 045e:02ea)
 - Downgrade 5.23.6 to 3.1.1221 and upgrade back to 5.23.6: completed with XPadZap, controller checked afterwards, buttons/sticks/triggers/vibration working.
