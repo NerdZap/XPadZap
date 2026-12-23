@@ -44,7 +44,7 @@ Only the website download is the official build. Its SHA-256 checksums are in [`
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-The `xpadzap` app was scanned on [VirusTotal](https://www.virustotal.com/gui/file/f8842d6bc3ac27d555122dc644c67468cd407c2e52fb1c35434a2c915d1b6d7c): no security vendor flagged it (0 of 61 at the time of scanning).
+The `xpadzap` app was scanned on [VirusTotal](https://www.virustotal.com/gui/file/3897893901ebd2f88f0e0129db451ea2cb6cd42a2b41d581cf8c576ae949554b): no security vendor flagged it (0 of 61 at the time of scanning).
 
 XPadZap talks to USB devices and downloads files, both on purpose, so heuristic scanners can occasionally flag programs like it. It only contacts Microsoft's servers, for the firmware list and files, plus a small button image from Buy Me a Coffee. It sends nothing about you or your controller to NerdZap.
 

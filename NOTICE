@@ -1,4 +1,4 @@
-XPadZap 0.1.0
+XPadZap 0.1.1
 Copyright (C) 2026 Ash Lockett, NerdZap (https://nerdzap.com) and contributors
 
 XPadZap is free software: you can redistribute it and/or modify it under the
@@ -10,7 +10,7 @@ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. Updating controller firmware can leave a controller
 unusable. See README.md, TESTED.md and RECOVERY.md before you use it.
 
-This is the complete source for the XPadZap 0.1.0 Linux download. Build it with
+This is the complete source for the XPadZap 0.1.1 Linux download. Build it with
 build-linux-static.sh (the Rust core, built with FEATURES=flash) and build-gui.sh
 (the PyQt6 window, packed into one file with PyInstaller). DEVELOPING.md has the
 details.

@@ -2,7 +2,7 @@
 
 Xbox controller firmware tool by [NerdZap](https://nerdzap.com). Linux first (Steam Deck / SteamOS included), macOS later.
 
-**Status: Alpha (v0.1.0).** Written and tested by one person on his own controllers; see TESTED.md for exactly what has been done on real hardware.
+**Status: Alpha (v0.1.1).** Written and tested by one person on his own controllers; see TESTED.md for exactly what has been done on real hardware.
 
 ## Layout
 - `src/`: the Rust engine (`xpadzap-core` in the app). `api.rs` (commands the app uses), `proto.rs` (update protocol and read-only probe), `link.rs` / `usb.rs` (USB), `image.rs` (firmware file format and checks), `known.rs` (models and what is allowed for each), `catalogue.rs` (Microsoft's file list), `pad.rs` (controller tester), `gip.rs` (framing).
