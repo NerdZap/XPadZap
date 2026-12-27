@@ -1067,19 +1067,17 @@ mod tests {
     }
     impl Knobs { fn ok() -> Knobs { Knobs { begin: 0, hash: None, data: 0, commit: [0x05, 0x03], keeps: true, stray: false, die_after_blocks: None, unknown_begin_once: false, not_in_progress_at_block: None, stage2_busy_until_others: false, stage3_clobbers_4: false, stage2_always_busy: false } } }
 
-    struct Dev { ver: std::collections::HashMap<u32, (u16, u16, u32)>, done: std::collections::HashSet<u32>, pending: Option<(u32, (u16, u16, u32))>, written: u32, begins: u32, k: Knobs,
-                 new_blocks: std::collections::HashMap<u32, Vec<u8>>, resets: u32 }
-    struct Fake { dev: std::rc::Rc<std::cell::RefCell<Dev>>, out: VecDeque<Vec<u8>>, dseq: u8, total: usize, rcvd: usize, since_ack: usize, window: usize, last_addr: u32 }
+    struct Dev { ver: std::collections::HashMap<u32, (u16, u16, u32)>, pending: Option<(u32, (u16, u16, u32))>, written: u32, begins: u32, k: Knobs,
+                 hashes: std::collections::HashMap<u32, [u8; 20]>, resets: u32 }
+    struct Fake { dev: std::rc::Rc<std::cell::RefCell<Dev>>, out: VecDeque<Vec<u8>>, dseq: u8, total: usize, payload: Vec<u8> }
 
     fn fake_dev(stages: &[PlanStage], old: (u16, u16, u32), k: Knobs) -> std::rc::Rc<std::cell::RefCell<Dev>> {
-        let mut nb = std::collections::HashMap::new();
-        for st in stages { for i in 0..st.data.len() / 0x1000 { nb.insert(st.addr + i as u32 * 0x1000, st.data[i * 0x1000..(i + 1) * 0x1000].to_vec()); } }
-        std::rc::Rc::new(std::cell::RefCell::new(Dev { ver: stages.iter().map(|s| (s.stage, old)).collect(), done: Default::default(), pending: None, written: 0, begins: 0, k, new_blocks: nb, resets: 0 }))
+        std::rc::Rc::new(std::cell::RefCell::new(Dev { ver: stages.iter().map(|s| (s.stage, old)).collect(), pending: None, written: 0, begins: 0, k, hashes: Default::default(), resets: 0 }))
     }
     impl Fake {
         fn open(dev: &std::rc::Rc<std::cell::RefCell<Dev>>) -> Fake {
             let mut ann = vec![0x02, 0x20, 0x08, 0x1c]; ann.resize(32, 0);
-            Fake { dev: dev.clone(), out: VecDeque::from(vec![ann]), dseq: 1, total: 0, rcvd: 0, since_ack: 0, window: 0, last_addr: 0 }
+            Fake { dev: dev.clone(), out: VecDeque::from(vec![ann]), dseq: 1, total: 0, payload: Vec::new() }
         }
         fn reply(&mut self, payload: &[u8]) {
             if self.dev.borrow().k.die_after_blocks.map_or(false, |n| self.dev.borrow().written >= n) { return; }
@@ -1130,13 +1128,10 @@ mod tests {
                         }
                         0x03 => {
                             let addr = u32::from_le_bytes(pl[1..5].try_into().unwrap());
-                            self.last_addr = addr;
                             let forced = self.dev.borrow().k.hash;
                             if let Some(h) = forced { self.reply(&[0x03, h]); return Ok(()); }
-                            let d = self.dev.borrow();
-                            let block = if d.done.contains(&addr) { d.new_blocks[&addr].clone() } else { vec![0xffu8; 0x1000] };
-                            drop(d);
-                            let mut r = vec![0x03, 0x00]; r.extend_from_slice(&sha1_of(&block)); self.reply(&r)
+                            let hash = self.dev.borrow().hashes.get(&addr).copied().unwrap_or_else(|| sha1_of(&[0xff; 0x1000]));
+                            let mut r = vec![0x03, 0x00]; r.extend_from_slice(&hash); self.reply(&r)
                         }
                         0x05 => {
                             let (reply, apply) = { let d = self.dev.borrow(); (d.k.commit, d.k.keeps && d.k.commit == [0x05, 0x03]) };
@@ -1150,19 +1145,26 @@ mod tests {
                     let (len, off) = if p[3] & 0x80 != 0 && p[4] == 0 { ((p[3] & 0x7f) as usize, p[5] as usize) }
                                      else { (p[3] as usize, ((p[4] & 0x7f) as usize) | ((p[5] as usize) << 7)) };
                     if f & 0xf0 == 0xf0 {
-                        self.total = off; self.rcvd = len; self.window = 512.min(self.total - len); self.since_ack = 0;
-                        self.ack(p[2], len as u16, self.window as u16);
+                        self.total = off; self.payload.clear(); self.payload.extend_from_slice(&p[6..6 + len]);
+                        self.ack(p[2], len as u16, 512.min(self.total - len) as u16);
                     } else if len == 0 {
-                        assert_eq!(self.rcvd, self.total);
+                        assert_eq!(self.payload.len(), self.total);
+                        assert_eq!(self.total, 8 + 0x1000);
+                        // Stages 4 and 3 share addresses. Only the last accepted write determines the next hash.
+                        let addr = u32::from_le_bytes(self.payload[4..8].try_into().unwrap());
                         let status = {
                             let mut d = self.dev.borrow_mut(); d.written += 1;
                             if d.k.not_in_progress_at_block == Some(d.written) { d.k.not_in_progress_at_block = None; 9 }
-                            else { if d.k.data == 0 { let a = self.last_addr; d.done.insert(a); } d.k.data }
+                            else { if d.k.data == 0 { d.hashes.insert(addr, sha1_of(&self.payload[8..])); } d.k.data }
                         };
                         self.reply(&[0x04, status]);
                     } else {
-                        self.rcvd += len; self.since_ack += len;
-                        if f & 0xf0 == 0xb0 { self.window = 512.min(self.total - self.rcvd); self.since_ack = 0; self.ack(p[2], self.rcvd as u16, self.window as u16); }
+                        assert_eq!(off, self.payload.len());
+                        self.payload.extend_from_slice(&p[6..6 + len]);
+                        if f & 0xf0 == 0xb0 {
+                            let received = self.payload.len();
+                            self.ack(p[2], received as u16, 512.min(self.total - received) as u16);
+                        }
                     }
                 }
                 _ => panic!("host sent an unexpected packet {}", image::hex(p)),
@@ -1240,7 +1242,7 @@ mod tests {
         let stages = vec![
             PlanStage { stage: 2, addr: 0x1000_5000, len: 0x2000, ver: (5, 23, 6), data: &a },
             PlanStage { stage: 4, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 330), data: &b },
-            PlanStage { stage: 3, addr: 0x1004_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
+            PlanStage { stage: 3, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
         ];
         let dev = fake_dev(&stages, (5, 0, 0), Knobs { stage2_busy_until_others: true, stage3_clobbers_4: true, ..Knobs::ok() });
         let d2 = dev.clone();
@@ -1250,6 +1252,10 @@ mod tests {
         assert_eq!(d.ver[&2], (5, 23, 6));
         assert_eq!(d.ver[&3], (5, 23, 6));
         assert_eq!(d.written, 6, "each of the three stages written exactly once");
+        for (i, block) in c.chunks_exact(0x1000).enumerate() {
+            let addr = stages[1].addr + i as u32 * 0x1000;
+            assert_eq!(d.hashes[&addr], sha1_of(block), "stage 3 must replace stage 4 at {addr:#x}");
+        }
     }
 
     #[test]
@@ -1261,7 +1267,7 @@ mod tests {
         let stages = vec![
             PlanStage { stage: 2, addr: 0x1000_5000, len: 0x2000, ver: (5, 23, 6), data: &a },
             PlanStage { stage: 4, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 330), data: &b },
-            PlanStage { stage: 3, addr: 0x1004_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
+            PlanStage { stage: 3, addr: 0x1002_7000, len: 0x2000, ver: (5, 23, 6), data: &c },
         ];
         let dev = fake_dev(&stages, (5, 0, 0), Knobs { stage2_busy_until_others: true, stage3_clobbers_4: true, ..Knobs::ok() });
         { let mut d = dev.borrow_mut(); d.ver.insert(4, (5, 23, 330)); d.ver.insert(3, (0, 0, 0)); }
