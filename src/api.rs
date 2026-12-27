@@ -399,8 +399,10 @@ pub fn flash(path: &str, expect: Option<&str>, allow_unverified: bool, allow_dow
                 j["state"] = json!("unverified"); j["error"] = json!(format!("the controller reported {seen_s} after the restart, expected {expected}"));
                 journal_write(j);
             }
-            line(json!({"ok":true,"sessions":logs.len(),"verified":ok}));
-            0
+            // The GUI handles "verified" separately. A script also needs a failing exit status.
+            let success = ok || !cfg!(feature = "headless");
+            line(json!({"ok":success,"sessions":logs.len(),"verified":ok}));
+            if success { 0 } else { 1 }
         }
         Err(e) => {
             let fault = proto::last_fault();

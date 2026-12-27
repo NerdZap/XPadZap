@@ -54,6 +54,8 @@ Found a problem or have an idea? Please open a [GitHub Issue](../../issues). If 
 
 ## 👨‍💻 For Power Users (Building from Source)
 
+For a standalone Linux binary without Qt, see [the command-line guide](HEADLESS.md).
+
 This repository is the complete source for XPadZap. The engine is written in Rust (`src/`) and the window is Python with PyQt6 (`app/main.py`), packed into one file with PyInstaller. [DEVELOPING.md](DEVELOPING.md) has the details:
 
 ```bash

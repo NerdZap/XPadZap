@@ -2,6 +2,8 @@ mod api;
 mod catalogue;
 mod gip;
 mod image;
+#[cfg(feature = "headless")]
+mod inhibit;
 mod known;
 mod link;
 mod pad;
@@ -9,32 +11,47 @@ mod pad;
 mod proto;
 mod usb;
 
-use std::io::Read;
+use std::io::{Read, Write};
 
-const HELP: &str = "xpadzap 0.1.1 (Alpha) - Xbox accessory firmware tool
-  Normal builds are read-only. Writing firmware exists only in the separate test build.
+fn help() {
+    let name = if cfg!(feature = "headless") { "xpadzap-cli" } else { "xpadzap" };
+    let version = env!("CARGO_PKG_VERSION");
+    let mode = if cfg!(feature = "flash") { "Firmware writing enabled (test build)." } else { "Read-only build." };
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{name} {version} (Alpha) - Xbox accessory firmware tool
+  {mode}
 
 USAGE
-  xpadzap status                        JSON: connected controllers and what can be installed (used by the app)
-  xpadzap refresh                       ask Microsoft for the current firmware list (aka.ms/xboxaccessoriesfwcdnpcga) and keep a copy
-  xpadzap download <file>               download + verify one firmware file (used by the app)
-  xpadzap manual <file.bin>             JSON: is this file usable for the connected controller (used by the app)
-  xpadzap pad [pid]                     controller tester stream (used by the app)
-  xpadzap version                      reads the exact firmware version from the connected controller (read-only; used by the app)
-  xpadzap probe [file.bin]              safe check: asks the connected controller about its firmware; writes nothing (used by the app)
-  xpadzap list                          show connected Microsoft USB devices and their firmware version
-  xpadzap inspect <file.bin>            check a firmware file: hash vs. its name, stages, flash addresses
-  xpadzap catalogue <FirmwareMetadata.json | live>   list what the catalogue offers (live = fetch it now)
-  xpadzap fetch <FirmwareMetadata.json> <outdir>   download every file in the catalogue and verify its hash
+  {name} status                        JSON: connected controllers and what can be installed (used by the app)
+  {name} refresh                       ask Microsoft for the current firmware list (aka.ms/xboxaccessoriesfwcdnpcga) and keep a copy
+  {name} download <file>               download + verify one firmware file (used by the app)
+  {name} manual <file.bin>             JSON: is this file usable for the connected controller (used by the app)
+  {name} pad [pid]                     controller tester stream (used by the app)
+  {name} version                      reads the exact firmware version from the connected controller (read-only; used by the app)
+  {name} probe [file.bin]              safe check: asks the connected controller about its firmware; writes nothing (used by the app)
+  {name} list                          show connected Microsoft USB devices and their firmware version
+  {name} inspect <file.bin>            check a firmware file: hash vs. its name, stages, flash addresses
+  {name} catalogue <FirmwareMetadata.json | live>   list what the catalogue offers (live = fetch it now)
+  {name} fetch <FirmwareMetadata.json> <outdir>   download every file in the catalogue and verify its hash
                                      (files are Microsoft's: for personal use, never redistribute)
-  xpadzap flash <file.bin> --expect A.B.C [--allow-unverified] [--allow-downgrade] [--dry-run] [--reinstall]
-                                     write firmware (TEST BUILD only; this build refuses). --expect = the version you chose;
-                                     --dry-run = run every check, write nothing
-";
+  {name} flash <file.bin> --expect A.B.C [--allow-unverified] [--allow-downgrade] [--dry-run] [--reinstall]
+                                     write firmware (flash build only). --expect = the version you chose
+                                     --dry-run = run every check, write nothing");
+    #[cfg(feature = "headless")]
+    let _ = writeln!(out, "  xpadzap-cli check-sleep [--sudo-inhibit]   test sleep protection without touching USB
+  Real writes require a sleep lock. Add --sudo-inhibit to flash to run only the lock helper via sudo -n.");
+}
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let code = match a.first().map(|s| s.as_str()) {
+        #[cfg(feature = "headless")]
+        Some("check-sleep") if a.len() == 1 || (a.len() == 2 && a[1] == "--sudo-inhibit") => {
+            match inhibit::acquire(a.len() == 2) {
+                Ok(_lock) => { println!("Sleep lock acquired. Releasing it now."); 0 }
+                Err(e) => { eprintln!("{e}"); 1 }
+            }
+        }
         Some("status") => { println!("{}", api::status()); 0 }
         Some("refresh") => api::refresh(),
         Some("download") if a.len() == 2 => api::download(&a[1]),
@@ -48,12 +65,21 @@ fn main() {
         Some("fetch") if a.len() == 3 => cmd_fetch(&a[1], &a[2]),
         Some("flash") if a.len() >= 2 => {
             let mut path: Option<&str> = None; let mut expect: Option<&str> = None; let (mut unv, mut dry, mut dng, mut rei) = (false, false, false, false);
+            #[cfg(feature = "headless")]
+            let mut sudo = false;
             let mut i = 1;
             while i < a.len() {
                 match a[i].as_str() {
-                    "--expect" => { expect = a.get(i + 1).map(|s| s.as_str()); i += 1; }
+                    "--expect" if expect.is_none() => {
+                        let Some(v) = a.get(i + 1).filter(|v| !v.starts_with('-')) else {
+                            eprintln!("--expect needs a version (A.B.C)"); std::process::exit(2);
+                        };
+                        expect = Some(v.as_str()); i += 1;
+                    }
                     "--allow-unverified" => unv = true,
                     "--allow-downgrade" => dng = true,
+                    #[cfg(feature = "headless")]
+                    "--sudo-inhibit" => sudo = true,
                     "--dry-run" => dry = true,
                     "--reinstall" => rei = true,
                     x if !x.starts_with("--") && path.is_none() => path = Some(x),
@@ -61,10 +87,21 @@ fn main() {
                 }
                 i += 1;
             }
-            match path { Some(p) => api::flash(p, expect, unv, dng, dry, rei), None => { eprintln!("flash needs a firmware file"); 2 } }
+            let (Some(p), Some(version)) = (path, expect) else {
+                eprintln!("flash needs a firmware file and --expect A.B.C"); std::process::exit(2);
+            };
+            #[cfg(feature = "headless")]
+            let _lock = if cfg!(feature = "flash") && !dry {
+                match inhibit::acquire(sudo) {
+                    Ok(lock) => Some(lock),
+                    Err(e) => { println!("{}", serde_json::json!({"error": e})); std::process::exit(1) }
+                }
+            } else { None };
+            api::flash(p, Some(version), unv, dng, dry, rei)
         }
         Some("flash") => { eprintln!("flash needs a firmware file and --expect A.B.C"); 2 }
-        _ => { print!("{HELP}"); 0 }
+        None | Some("--help" | "-h") => { help(); 0 }
+        _ => { help(); if cfg!(feature = "headless") { 2 } else { 0 } }
     };
     std::process::exit(code);
 }

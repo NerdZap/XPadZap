@@ -18,6 +18,8 @@ libc = "0.2.191"
 [features]
 # Writing firmware is compiled in ONLY for the explicit test build: cargo build --features flash
 flash = []
+# Standalone command line. The desktop app manages its own sleep lock.
+headless = []
 
 [profile.release]
 opt-level = "s"
