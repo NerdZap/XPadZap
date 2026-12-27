@@ -30,6 +30,10 @@ Testing on other systems without other machines: debootstrap a minimal Debian 12
 Tests: `env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy cargo test --features flash` (the engine honours proxy settings, so a proxy in your shell would send the local test servers through it); window tests: `QT_QPA_PLATFORM=offscreen python3 tests/gui/test_window.py` and `.../test_compat.py`. Needs rust, the musl target and `pip install ziglang`; the app needs `pip install PyQt6 pyinstaller`.
 Run the window from source: `python3 app/main.py` (finds `target/debug/xpadzap`, or set `XPADZAP_CORE`).
 
+## Standalone Linux CLI
+
+[HEADLESS.md](HEADLESS.md) covers building and running the CLI. The `headless` feature adds the sleep lock independently of `flash`. The GUI manages its own lock. On Linux, run the engine tests above with `--features headless,flash` as well. After building both CLI variants, run `tests/cli.sh` (on ARM64, `tests/cli.sh target/cli/aarch64`). It uses a fake sleep helper and a missing file, so no controller is needed.
+
 ## Versions
 One number: `APP_VERSION` in `app/main.py` must equal `version` in `Cargo.toml` (`build-gui.sh` stops if they differ). The window title and About both show `v<number> (<APP_STAGE>)`.
 
