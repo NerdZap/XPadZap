@@ -1,6 +1,6 @@
 # What has been tested (and what hasn't)
 
-Last updated 2026-12-23, XPadZap 0.1.1. Everything below was done by the author on his own controllers, on a Steam Deck (SteamOS, desktop mode), with the Xbox Accessories app on Windows used as the reference and the recovery tool.
+Last updated 2026-12-26, XPadZap 0.1.1. Unless marked as community reports, these are the author's tests on his own controllers, mainly on a Steam Deck (SteamOS, desktop mode). The author used Xbox Accessories on Windows for reference and recovery.
 
 ## 0.1.1 on the author's Steam Deck (23 December 2026)
 - Xbox One S (1708): downgrade 5.23.6 to 3.1.1221 and upgrade back, both completed and checked (about 3 minutes each).
@@ -19,6 +19,7 @@ Last updated 2026-12-23, XPadZap 0.1.1. Everything below was done by the author 
 - **Downgrade does not work.** Writing the old 5.13 firmware stopped in stage 2, at block 5: the controller restarted by itself. It then ran in a half-updated state (it reported 5.13, buttons worked) and was recovered with the official app on Windows, twice. XPadZap now refuses downgrades for this model.
 - **Field report (community, with the "skip a stage that is in use" change): upgrade 5.9.2709 to 5.23.6 on healthy firmware completed.** Plan order 2, 4, 3. Without the change, stage 2 answered its begin with status 4 (in use) every time and the update stopped with nothing written. With the change, stage 2 was skipped, stage 4 and then stage 3 were written, and stage 2 was accepted after the restart. The first run was interrupted by closing the app during stage 3 (about 25%); the controller still answered (stage 4 5.23.330, stage 3 0.0.0, stage 2 5.9.2709), and a second run wrote stage 3, then stage 2 (3 sessions) and verified. The controller then worked over USB and over Bluetooth (BLE firmware 5.23). Arch-based Linux, Hyprland (Wayland), kernel 7.3.6, xpad and xpadneo loaded, controller connected through a USB hub.
 - **More community reports for 5.9.2709 to 5.23.6** (GitHub issue #2 and pull request #1). @coenraadhuman, Steam Deck, with the pull request's code: completed after the controller dropped out twice during a write (both times at 0x1002c000); running it again finished it. @iamimmanuelraj (Fedora 45) and @Loxbie (Arch) completed it with their own patches using the same idea. 0.1.0 stops on these controllers with `component-in-use` and writes nothing.
+- **Community report (0.1.1, Debian 13, kernel 6.12.122, `xpad`).** One Series controller upgraded from 5.9.2709 to 5.23.6 over USB with the command-line engine in one run (5 sessions). Stage 2 was in use for the first three sessions. The engine wrote stages 4, 3, then 2. A fresh `probe` confirmed 5.23.330 on stage 4 and 5.23.6 on stages 3 and 2. Bluetooth was not tested.
 - **If the update stops part-way after a part was skipped, the controller is partly updated.** Run the update again to finish it. If it cannot finish, use the Xbox Accessories app on Windows.
 - **Not tested:** upgrading a Series controller from older firmware on the author's own hardware, other Series controller revisions, a controller with a very low battery.
 - All of my testing was done through a USB hub.
