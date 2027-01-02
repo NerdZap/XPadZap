@@ -1061,7 +1061,8 @@ class XPadZapApp(QMainWindow):
                 dr = dirs[o["file"]]
                 tag = DIR_TEXT.get(dr, "") if (dr != "same" or full) else ""
                 if dr == "same" and ex.get("unfinished"):
-                    tag = "Finish the update"
+                    # the One S also offers older firmware: writing that one would undo the update, not finish it
+                    tag = "Finish the update" if o["version"] == newest_v else "Partly installed"
                 state = "" if o["downloaded"] else (" (damaged, download again)" if o["corrupt"] else " (download needed)")
                 o = dict(o); o["direction"] = dr
                 self.fw_drop.addItem(f"{o['version']} - {tag}{state}" if tag else f"{o['version']}{state}", o)

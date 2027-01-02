@@ -49,9 +49,10 @@ pub fn find_file(name: &str) -> Option<&'static Fw> { MODELS.iter().flat_map(|m|
 /// A controller left part-way through an update reports its older version, and "reinstalling" the older file there would repeat the
 /// stage 2 write that made the Series controller restart.
 /// Which parts XPadZap asks a controller about when it only wants to know what it is running (no file involved).
-/// Part 2 is the main firmware on every family. The Series controller also has a part 3 that always carries the same
-/// version when an update finished; if the two disagree, an earlier update was left unfinished.
-pub fn version_stages(m: &Model) -> &'static [u32] { if m.code == "MERL" { &[2, 3] } else { &[2] } }
+/// Part 2 is the main firmware on every family. The Series controller and the One S also have a part 3 that always carries the
+/// same version when an update finished; if the two disagree, an earlier update was left unfinished. An update to 5.23.6 writes
+/// part 2 last, so asking about part 2 alone would show such a controller as being on its old version with nothing wrong.
+pub fn version_stages(m: &Model) -> &'static [u32] { if matches!(m.code, "MERL" | "CRET") { &[2, 3] } else { &[2] } }
 
 /// The newest version known for a model in the built-in list.
 pub fn newest_builtin(m: &Model) -> Option<(u16, u16, u32)> { m.fws.iter().map(|f| (f.major, f.minor, f.build)).max() }
@@ -66,10 +67,24 @@ pub fn downgrade_refused(m: &Model, dirn: &str, allow_downgrade: bool, ver: (u16
 mod tests {
     use super::*;
     #[test]
-    fn version_questions_use_part_2_everywhere_and_part_3_only_on_the_series_pad() {
+    fn version_questions_use_part_2_everywhere_and_part_3_on_the_series_pad_and_the_one_s() {
         for m in MODELS { assert!(version_stages(m).contains(&2), "{}", m.code); }
         assert_eq!(version_stages(model_for_pid(0x0b12).unwrap()), &[2, 3]);
-        assert_eq!(version_stages(model_for_pid(0x02ea).unwrap()), &[2]);
+        assert_eq!(version_stages(model_for_pid(0x02ea).unwrap()), &[2, 3]);
+        assert_eq!(version_stages(model_for_pid(0x0b00).unwrap()), &[2]);
+        assert_eq!(version_stages(model_for_pid(0x0b0a).unwrap()), &[2]);
+    }
+
+    /// The captured One S runs (5.23.6 to 3.1.1221 and back): on finished firmware parts 2 and 3 agree, part-way through the upgrade they do not.
+    #[test]
+    fn one_s_parts_2_and_3_agree_only_on_finished_firmware() {
+        let fx: serde_json::Value = serde_json::from_str(include_str!("../tests/golden/sessions.json")).unwrap();
+        for run in ["down", "up"] {
+            let v = &fx[run]["sessions"][0]["versions"];
+            assert!(v["2"].is_array() && v["2"] == v["3"], "{run}");
+        }
+        let v = &fx["up"]["sessions"][3]["versions"]; // part 3 is written, part 2 is not yet
+        assert!(v["2"].is_array() && v["3"].is_array() && v["2"] != v["3"]);
     }
 
     #[test]
